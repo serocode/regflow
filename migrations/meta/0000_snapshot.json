@@ -1,5 +1,5 @@
 {
-  "id": "bd974d3a-5e59-4257-b8c5-8e4242d23126",
+  "id": "4e184d96-a156-4027-94b6-d9b4e744c510",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -212,18 +212,6 @@
         },
         "email": {
           "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "school": {
-          "name": "school",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "district": {
-          "name": "district",
           "type": "text",
           "primaryKey": false,
           "notNull": true
