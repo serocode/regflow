@@ -2,73 +2,90 @@
 
 import type React from "react"
 
-import { useState } from "react"
+import { useState, useTransition } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { CheckCircle, Loader2, Mail, User, School, MapPin } from "lucide-react"
+import { CheckCircle, Loader2, Mail, User, School, MapPin, AlertTriangle } from "lucide-react"
+import { registerCertificate } from "@/actions/certificate"
+import { type CertificateRegistrationForm } from "@/lib/validations/certificate"
 
-interface FormData {
-  name: string
-  email: string
-  school: string
-  district: string
-}
 
 export function RegistrationForm() {
-  const [formData, setFormData] = useState<FormData>({
+  const [formData, setFormData] = useState<CertificateRegistrationForm>({
     name: "",
     email: "",
     school: "",
     district: "",
   })
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [isSubmitted, setIsSubmitted] = useState(false)
+const [isSubmitted, setIsSubmitted] = useState(false)
   const [error, setError] = useState("")
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
+  const [isPending, startTransition] = useTransition()
 
-  const handleInputChange = (field: keyof FormData, value: string) => {
+  const handleInputChange = (field: keyof CertificateRegistrationForm, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }))
+    
     if (error) setError("")
+    if (fieldErrors[field]) {
+      setFieldErrors((prev) => {
+        const newErrors = { ...prev }
+        delete newErrors[field]
+        return newErrors
+      })
+    }
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
+ const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    if (!formData.name.trim() || !formData.email.trim() || !formData.school.trim() || !formData.district.trim()) {
-      setError("Please fill in all fields")
-      return
-    }
+    startTransition(async () => {
+      try {
+        const formDataObj = new FormData()
+        formDataObj.append("name", formData.name)
+        formDataObj.append("email", formData.email)
+        formDataObj.append("school", formData.school)
+        formDataObj.append("district", formData.district)
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-    if (!emailRegex.test(formData.email)) {
-      setError("Please enter a valid email address")
-      return
-    }
-
-    setIsSubmitting(true)
-    setError("")
-
-    try {
-      const response = await fetch("/api/register", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(formData),
-      })
-
-      if (!response.ok) {
-        throw new Error("Registration failed")
+        const result = await registerCertificate(formDataObj)
+        
+        if (result.success) {
+          setIsSubmitted(true)
+          setError("")
+          setFieldErrors({})
+        } else {
+          setError(result.error || "An unexpected error occurred")
+          setFieldErrors(result.fieldErrors || {})
+        }
+      } catch (error) {
+        console.error("Registration error:", error)
+        setError("An unexpected error occurred. Please try again.")
+        setFieldErrors({})
       }
+    })
+  }
 
-      setIsSubmitted(true)
-    } catch  {
-      setError("Failed to submit registration. Please try again.")
-    } finally {
-      setIsSubmitting(false)
-    }
+
+   const resetForm = () => {
+    setIsSubmitted(false)
+    setFormData({
+      name: "",
+      email: "",
+      school: "",
+      district: "",
+    })
+    setError("")
+    setFieldErrors({})
+  }
+
+  const getFieldError = (field: keyof CertificateRegistrationForm): string | undefined => {
+    return fieldErrors[field]?.[0]
+  }
+
+  const hasFieldError = (field: keyof CertificateRegistrationForm): boolean => {
+    return !!(fieldErrors[field] && fieldErrors[field].length > 0)
   }
 
   if (isSubmitted) {
@@ -82,12 +99,12 @@ export function RegistrationForm() {
             <div>
               <h3 className="text-xl font-semibold text-card-foreground mb-2">Registration Successful!</h3>
               <p className="text-muted-foreground mb-4">
-                Your certificate has been generated and sent to your email address.
+                Your certificate registration has been submitted and a confirmation email has been sent to your email address.
               </p>
               <div className="bg-muted p-4 rounded-lg">
                 <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
                   <Mail className="w-4 h-4" />
-                  Certificate Details
+                  Registration Details
                 </div>
                 <div className="space-y-1 text-sm">
                   <p>
@@ -104,6 +121,13 @@ export function RegistrationForm() {
                   </p>
                 </div>
               </div>
+              <Button 
+                onClick={resetForm}
+                variant="outline"
+                className="mt-4"
+              >
+                Register Another Certificate
+              </Button>
             </div>
           </div>
         </CardContent>
@@ -115,7 +139,7 @@ export function RegistrationForm() {
     <Card className="bg-card border-border shadow-lg">
       <CardHeader className="text-center">
         <CardTitle className="text-xl text-card-foreground">Personal Information</CardTitle>
-        <CardDescription>Please provide your details to generate your certificate</CardDescription>
+        <CardDescription>Please provide your details to register for your certificate</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-6">
@@ -130,9 +154,14 @@ export function RegistrationForm() {
               placeholder="Enter your full name"
               value={formData.name}
               onChange={(e) => handleInputChange("name", e.target.value)}
-              className="bg-input border-border focus:ring-ring"
-              required
+              className={`bg-input border-border focus:ring-ring ${
+                hasFieldError("name") ? "border-red-500 focus:border-red-500" : ""
+              }`}
+              disabled={isPending}
             />
+            {hasFieldError("name") && (
+              <p className="text-sm text-red-500">{getFieldError("name")}</p>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -146,9 +175,14 @@ export function RegistrationForm() {
               placeholder="Enter your email address"
               value={formData.email}
               onChange={(e) => handleInputChange("email", e.target.value)}
-              className="bg-input border-border focus:ring-ring"
-              required
+              className={`bg-input border-border focus:ring-ring ${
+                hasFieldError("email") ? "border-red-500 focus:border-red-500" : ""
+              }`}
+              disabled={isPending}
             />
+            {hasFieldError("email") && (
+              <p className="text-sm text-red-500">{getFieldError("email")}</p>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -162,9 +196,14 @@ export function RegistrationForm() {
               placeholder="Enter your school name"
               value={formData.school}
               onChange={(e) => handleInputChange("school", e.target.value)}
-              className="bg-input border-border focus:ring-ring"
-              required
+              className={`bg-input border-border focus:ring-ring ${
+                hasFieldError("school") ? "border-red-500 focus:border-red-500" : ""
+              }`}
+              disabled={isPending}
             />
+            {hasFieldError("school") && (
+              <p className="text-sm text-red-500">{getFieldError("school")}</p>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -178,13 +217,19 @@ export function RegistrationForm() {
               placeholder="Enter your district"
               value={formData.district}
               onChange={(e) => handleInputChange("district", e.target.value)}
-              className="bg-input border-border focus:ring-ring"
-              required
+              className={`bg-input border-border focus:ring-ring ${
+                hasFieldError("district") ? "border-red-500 focus:border-red-500" : ""
+              }`}
+              disabled={isPending}
             />
+            {hasFieldError("district") && (
+              <p className="text-sm text-red-500">{getFieldError("district")}</p>
+            )}
           </div>
 
           {error && (
             <Alert variant="destructive">
+              <AlertTriangle className="h-4 w-4" />
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
@@ -192,17 +237,17 @@ export function RegistrationForm() {
           <Button
             type="submit"
             className="w-full bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
-            disabled={isSubmitting}
+            disabled={isPending}
           >
-            {isSubmitting ? (
+            {isPending ? (
               <>
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                Generating Certificate...
+                Submitting Registration...
               </>
             ) : (
               <>
                 <Mail className="w-4 h-4 mr-2" />
-                Send Certificate
+                Register for Certificate
               </>
             )}
           </Button>
